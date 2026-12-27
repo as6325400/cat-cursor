@@ -2,8 +2,8 @@ import AppKit
 
 /// Hand-drawn extras around the character: speech bubble, Zzz, hearts, stars, tap marks.
 enum Effects {
-    static func active(_ a: Animator) -> Bool {
-        if a.toyShow > 0.02 { return true }
+    static func active(_ a: Animator, _ s: Style) -> Bool {
+        if a.toyShow > 0.02 || (s.animal == .chihuahua && a.pose.shiver > 0.04) { return true }
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws, .sleep, .meow, .purr, .fall: return true
         default: return false
@@ -68,6 +68,13 @@ enum Effects {
                 star(c, CGPoint(x: head.x + cos(g) * 23, y: head.y + 27 + sin(g) * 7), 4.2 + sin(g) * -1, accent.withAlphaComponent(fade), white.withAlphaComponent(fade))
             }
         default: break
+        }
+        if s.animal == .chihuahua, a.pose.shiver > 0.04 {       // wavy lines beside the head and the body
+            let k = CGFloat(a.pose.shiver), T = CGFloat(a.time), ink = NSColor(hex: "7A675C").withAlphaComponent(0.85 * k), halo = white.withAlphaComponent(0.7 * k)
+            for side in [CGFloat(-1), 1] { for (i, m) in [(41.0, -7.0, 12.0), (32.0, -38.0, 13.0), (38.0, -36.0, 9.0)].enumerated() as EnumeratedSequence<[(Double, Double, Double)]> {
+                let x = head.x + side * (CGFloat(m.0) + sin(T * 40 + CGFloat(i)) * 0.8) + (m.1 < 0 ? 120 - head.x : 0), y = head.y + CGFloat(m.1), l = CGFloat(m.2)
+                line(c, (0...12).map { j in let u = CGFloat(j) / 12; return CGPoint(x: x + side * (u - 0.5) * 3 + sin(u * 3 * .pi + T * 20) * 1.3, y: y + (u - 0.5) * l) }, ink, 1.3, halo: halo)
+            } }
         }
         if bones {
             let cols = ["E8536B", "4FB3E0", "E8536B", "4FB3E0", "9A6BE8", "E5B437", "62D08C", "62D08C"]

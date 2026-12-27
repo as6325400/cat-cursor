@@ -53,6 +53,10 @@ Move fast or click to see their powers: lightning, fire, ice, earthquakes, shado
 
 [Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
 
+## The Chihuahua (Mac only for now)
+
+It is who you meet first. It pants when it runs, trembles when you leave it waiting, and shows its paws when it falls over. Every colour, pattern and accessory works on it too.
+
 ## Your language
 
 ![The language picker, where every language has its own meow](docs/languages.png)

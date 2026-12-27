@@ -33,8 +33,20 @@ struct RigFrame {
 
 func projectGround(_ x: Float, _ y: Float) -> V2 { V2(x, y * camS) }
 
-func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, wind: Float = 0) -> RigFrame {
-    var out = RigFrame()
+func buildRig(_ still: Pose, style s: Style, heading: Float, eyes: EyeMode, spinner: Float, time: Float, shadow: Float = 1, wind: Float = 0) -> RigFrame {
+    var out = RigFrame(), pose = still
+    if s.animal == .chihuahua {
+        let k = pose.shiver, j = sin(time * 47) * k
+        pose.head.y += j * 0.75; pose.chest.y -= j * 0.45; pose.hip.y += j * 0.3; pose.headRoll += j * 0.012
+        pose.earBack = min(1, pose.earBack + k * 0.28 + sin(time * 61) * k * 0.05); pose.headPitch -= k * 0.05; pose.tuck = max(pose.tuck, k * 0.15)
+        pose.mouth = max(pose.mouth, pose.glee * 0.62)
+        let low = smooth((26 - pose.head.z) / 5) * (abs(pose.rollX) + abs(pose.rollY) < 0.1 ? 1 : 0)       // asleep: curled to the side, so the body shows beside the head
+        if low > 0 {
+            let side: Float = cos(heading) <= 0 ? 1 : -1, by = V3(-3, 12 * side, 1.5) * low
+            pose.hip += by; pose.hl += by; pose.hr += by; pose.chest += by * 0.3; pose.hipR += 3 * low; pose.head.x += 2 * low; pose.head.z -= 1.5 * low; pose.earBack += 0.35 * low
+        }
+        if pose.tuck < 0.5, pose.tailUp > 0.5 { pose.tailUp -= 0.42; pose.tailCurl += 0.13 }      // a sickle, held far enough back to clear the big ears
+    }
     let ch = cos(heading), sh = sin(heading)
     let cx = cos(pose.rollX), sx = sin(pose.rollX), cy = cos(pose.rollY), sy = sin(pose.rollY)
     let pivot: Float = 23
@@ -66,7 +78,7 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     // Torso
     let axis = simd_normalize(pose.chest - pose.hip)
     let dorsal = simd_normalize(V3(-axis.z, 0, axis.x) + V3(0, 0, 0.001))
-    let hr = pose.hipR * s.chub, cr = pose.chestR * s.chub
+    let hr = pose.hipR * s.chub, cr = pose.chestR * s.chub, chi = s.animal == .chihuahua
     add(pose.hip, hr, pose.chest, cr, .body, k: 0, up: dorsal)
 
     // Head frame
@@ -79,6 +91,14 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     add(pose.chest, cr * 0.92, neckEnd, 13 * hs, .neck, k: 9, up: dorsal)
     let R = 19 * hs
     add(H(-1.5, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, .head, k: 8, up: U)
+    if chi {                    // a round apple head: full cheeks with a tuft of fur, and a short muzzle
+        for y in [Float(1), -1] {
+            add(H(2, y * 7, -6), 11.5 * hs, H(-1, y * 9.5, -4), 10.5 * hs, .head, k: 5, up: U)
+            add(H(-1, y * 13, -6), 6 * hs, H(-2, y * 15.6, -8.6), 3.6 * hs, .head, k: 7, up: U)
+        }
+        add(H(9, 0, -7.5), 8.8 * hs, H(18.5, 0, -8.6), 5 * hs, .muzzle, k: 6, up: U)
+        add(H(21.5, 0, -6.2), 2.9 * hs, H(22, 0, -6.2), 2.7 * hs, .muzzle, k: 2, up: U)         // the nose, so that it shows from the side too
+    }
     if s.animal == .fox || s.animal == .dog { add(H(8, 0, -6), 10 * hs, H(s.animal == .fox ? 23 : 19, 0, -7), (s.animal == .fox ? 3.2 : 7) * hs, .muzzle, k: 5, up: U) }
     if s.animal == .bear { add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, .muzzle, k: 3, up: U) }
 
@@ -96,6 +116,12 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
         case .dog:
             add(H(-2, side * 13, 12), 6, H(-3 - 6 * back, side * 20, 6), 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
             add(H(-3 - 6 * back, side * 20, 6), 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
+        case .chihuahua:
+            // Huge, wide at the bottom, and leaning out. They fold back when it runs and tuck in when it rolls.
+            let tall = 31 * e * (1 - 0.1 * back) * (1 - pose.tuck * 0.55)
+            func at(_ u: Float) -> V3 { H(-2 - 13 * back * u, side * (11.5 + 16 * u + 7 * back * u + 5 * u * (1 - u)), 9 + tall * u * (1 - 0.22 * back)) }
+            func wide(_ u: Float) -> Float { (8.8 + 6.6 * u - 12.4 * u * u) * hs }      // fullest a third of the way up, and a soft tip
+            for i in 0..<10 { let u = Float(i) / 10, v = u + 0.1; add(at(u), wide(u), at(v), wide(v), .ear, k: i == 0 ? 5 : 0, up: F, t0: u, t1: v, side: side) }
         default:
             // Two bones, wide in the middle, for a leaf shape instead of a spike.
             let tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55)
@@ -109,7 +135,14 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     func leg(_ root: V3, _ paw: V3, front: Bool) {
         let bend: Float = front ? -2 : 4
         let knee = simd_mix(root, paw, V3(repeating: 0.52)) + V3(bend, 0, 0)
-        let foot = paw + V3(3.2, 0, 0)
+        let foot = paw + V3(chi ? 3.8 : 3.2, 0, 0)
+        if chi {                // thin legs and small paws
+            add(root, front ? 7 : 9, knee, front ? 5 : 5.6, front ? .foreleg : .hindleg, k: 5, t1: 0.5)
+            add(knee, front ? 5 : 5.6, paw, 4.7, front ? .forelow : .hindlow, k: 3, t0: 0.5)
+            add(paw, 5, foot, 5.3, .paw, k: 2)
+            out.bones.append([flat(root), flat(knee), flat(paw), flat(foot)])
+            return
+        }
         add(root, front ? 8 : 9.4, knee, 6.7, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
         add(knee, 6.7, paw, 6, front ? .forelow : .hindlow, k: 4, t0: 0.5)
         add(paw, 6.2, foot, 6, .paw, k: 2)
@@ -126,13 +159,14 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
         let n = pose.hip + V3(-hr * 0.95, 0, 4)
         add(n, 7 * s.tail, n + V3(-1, 0, 1), 7 * s.tail, s.animal == .bunny ? .white : .tail, k: 1)
     } else {
-        let n = 18, seg = 60 * s.tail * (1 - pose.tuck * 0.55) / Float(n)
+        let n = 18, seg = (chi ? 41 : 60) * s.tail * (1 - pose.tuck * 0.55) / Float(n)
         for i in 0..<n {
             let dir = V3(-cos(el) * cos(sd), cos(el) * sin(sd), sin(el))
             var q = tp + dir * seg
             if !rolling { q.z = max(q.z, 4.5) }
             let t0 = Float(i) / Float(n), t1 = Float(i + 1) / Float(n)
             func rad(_ t: Float) -> Float {
+                if chi { return (3.6 + 2.6 * s.fluff * sin(.pi * min(1, max(0, t - 0.12) / 0.88)) * (0.45 + 0.55 * t)) * (t > 0.8 ? 1 - (t - 0.8) * 3.4 : 1) }      // a plume that ends in a point
                 let thin = 5.2 - 2.2 * t
                 return thin + (s.fluff - 1) * 4.2 * sin(.pi * min(1, 0.12 + t * 0.86)) + (t == 0 ? 0.8 : 0)
             }
@@ -192,10 +226,11 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     out.u.fur = furC; out.u.fur2 = NSColorCache.rgba(s.fur2); out.u.eye = NSColorCache.rgba(s.eye); out.u.pupil = NSColorCache.rgba(s.pupil)
     out.u.outline = NSColorCache.rgba(s.outline); out.u.inner = NSColorCache.rgba(s.inner); out.u.acc = NSColorCache.rgba(s.accessoryColor)
     let l3 = V3(furC.x, furC.y, furC.z)
-    out.u.line = SIMD4(lum < 0.25 ? l3 + (V3(repeating: 1) - l3) * 0.26 : l3 * 0.72, 1)
+    out.u.line = chi && lum >= 0.25 ? SIMD4(l3 * V3(0.36, 0.25, 0.2), 1) : SIMD4(lum < 0.25 ? l3 + (V3(repeating: 1) - l3) * 0.26 : l3 * 0.72, 1)
     out.u.p1 = SIMD4(Float(s.pattern.rawValue), 3.4 * s.outlineWidth, eyes.rawValue, pose.eyeOpen)
     out.u.p2 = SIMD4(pose.mouth, spinner, s.nose ? 1 : 0, s.eyeSize)
     out.u.p3 = SIMD4(0.17 * shadow, s.pupilSize, Float(Animal.allCases.firstIndex(of: s.animal)!), 0)
+    if chi { out.u.headL.w = pose.shiver; out.u.headU.w = pose.glee }
     out.u.view.z = Float(out.prims.count); out.u.view.w = time
     out.head = V2(hc.x, hc.y)
     let e1 = flat(H(-4, 13, 38)), e2 = flat(H(-4, -13, 38))
